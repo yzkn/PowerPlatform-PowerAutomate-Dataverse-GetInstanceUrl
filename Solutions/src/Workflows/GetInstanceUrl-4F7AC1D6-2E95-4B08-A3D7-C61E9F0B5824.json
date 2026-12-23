@@ -1,0 +1,309 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedcommondataserviceforapps_instanceurl"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "manual": {
+          "type": "Request",
+          "kind": "Button",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "title": "Table",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "行へのリンクを作るテーブルの論理名 (省略可)。例: account",
+                  "x-ms-content-hint": "TEXT"
+                },
+                "text_1": {
+                  "title": "Id",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "行へのリンクを作る行の ID (省略可)",
+                  "x-ms-content-hint": "TEXT"
+                }
+              },
+              "required": []
+            }
+          }
+        }
+      },
+      "actions": {
+        "URL_の取得": {
+          "runAfter": {},
+          "type": "Scope",
+          "actions": {
+            "組織を取得する": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "organizations",
+                  "$select": "organizationid",
+                  "$top": 1
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              },
+              "description": "行の URL (@odata.id) から環境の URL を得るために、組織の行を 1 件だけ読む"
+            },
+            "行の確認": {
+              "runAfter": {
+                "組織を取得する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "equals": [
+                  "@length(outputs('組織を取得する')?['body/value'])",
+                  0
+                ]
+              },
+              "actions": {
+                "行の誤りを応答する": {
+                  "runAfter": {},
+                  "type": "Response",
+                  "kind": "PowerApp",
+                  "inputs": {
+                    "statusCode": 400,
+                    "body": {
+                      "url": "",
+                      "recordurl": "",
+                      "organizationid": "",
+                      "environmentid": "@{workflow()?['tags']?['environmentName']}",
+                      "message": "組織の行を読み取れません。接続に使ったアカウントのセキュリティロールを確認してください。"
+                    },
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "title": "url",
+                          "x-ms-dynamically-added": true,
+                          "type": "string"
+                        },
+                        "recordurl": {
+                          "title": "recordurl",
+                          "x-ms-dynamically-added": true,
+                          "type": "string"
+                        },
+                        "organizationid": {
+                          "title": "organizationid",
+                          "x-ms-dynamically-added": true,
+                          "type": "string"
+                        },
+                        "environmentid": {
+                          "title": "environmentid",
+                          "x-ms-dynamically-added": true,
+                          "type": "string"
+                        },
+                        "message": {
+                          "title": "message",
+                          "x-ms-dynamically-added": true,
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "行の誤りで終了する": {
+                  "runAfter": {
+                    "行の誤りを応答する": [
+                      "Succeeded",
+                      "Failed",
+                      "Skipped",
+                      "TimedOut"
+                    ]
+                  },
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Failed",
+                    "runError": {
+                      "message": "組織の行を読み取れません。接続に使ったアカウントのセキュリティロールを確認してください。"
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "InstanceUrl": {
+              "runAfter": {
+                "行の確認": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@concat('https://', uriHost(first(outputs('組織を取得する')?['body/value'])?['@odata.id']))"
+            },
+            "RecordUrl": {
+              "runAfter": {
+                "InstanceUrl": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@if(or(empty(triggerBody()?['text']), empty(triggerBody()?['text_1'])), '', concat(outputs('InstanceUrl'), '/main.aspx?pagetype=entityrecord&etn=', uriComponent(triggerBody()?['text']), '&id=', uriComponent(triggerBody()?['text_1'])))"
+            }
+          }
+        },
+        "PowerApp_または_Flow_に応答する": {
+          "runAfter": {
+            "URL_の取得": [
+              "Succeeded"
+            ]
+          },
+          "type": "Response",
+          "kind": "PowerApp",
+          "inputs": {
+            "statusCode": 200,
+            "body": {
+              "url": "@{outputs('InstanceUrl')}",
+              "recordurl": "@{outputs('RecordUrl')}",
+              "organizationid": "@{first(outputs('組織を取得する')?['body/value'])?['organizationid']}",
+              "environmentid": "@{workflow()?['tags']?['environmentName']}",
+              "message": ""
+            },
+            "schema": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "title": "url",
+                  "x-ms-dynamically-added": true,
+                  "type": "string"
+                },
+                "recordurl": {
+                  "title": "recordurl",
+                  "x-ms-dynamically-added": true,
+                  "type": "string"
+                },
+                "organizationid": {
+                  "title": "organizationid",
+                  "x-ms-dynamically-added": true,
+                  "type": "string"
+                },
+                "environmentid": {
+                  "title": "environmentid",
+                  "x-ms-dynamically-added": true,
+                  "type": "string"
+                },
+                "message": {
+                  "title": "message",
+                  "x-ms-dynamically-added": true,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "失敗したときの処理": {
+          "runAfter": {
+            "URL_の取得": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "失敗を応答する": {
+              "runAfter": {},
+              "type": "Response",
+              "kind": "PowerApp",
+              "inputs": {
+                "statusCode": 400,
+                "body": {
+                  "url": "",
+                  "recordurl": "",
+                  "organizationid": "",
+                  "environmentid": "@{workflow()?['tags']?['environmentName']}",
+                  "message": "環境の URL を取得できませんでした。接続を確認してください。"
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "title": "url",
+                      "x-ms-dynamically-added": true,
+                      "type": "string"
+                    },
+                    "recordurl": {
+                      "title": "recordurl",
+                      "x-ms-dynamically-added": true,
+                      "type": "string"
+                    },
+                    "organizationid": {
+                      "title": "organizationid",
+                      "x-ms-dynamically-added": true,
+                      "type": "string"
+                    },
+                    "environmentid": {
+                      "title": "environmentid",
+                      "x-ms-dynamically-added": true,
+                      "type": "string"
+                    },
+                    "message": {
+                      "title": "message",
+                      "x-ms-dynamically-added": true,
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "失敗で終了する": {
+              "runAfter": {
+                "失敗を応答する": [
+                  "Succeeded",
+                  "Failed",
+                  "Skipped",
+                  "TimedOut"
+                ]
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "message": "環境の URL を取得できませんでした。接続を確認してください。"
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}
