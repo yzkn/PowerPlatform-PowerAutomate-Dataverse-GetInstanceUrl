@@ -1,0 +1,67 @@
+{
+  "properties": {
+    "connectionReferences": {},
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "manual": {
+          "type": "Request",
+          "kind": "Button",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          }
+        }
+      },
+      "actions": {
+        "環境の_URL_を取得する": {
+          "runAfter": {},
+          "type": "Workflow",
+          "inputs": {
+            "host": {
+              "workflowReferenceName": "4f7ac1d6-2e95-4b08-a3d7-c61e9f0b5824"
+            },
+            "body": {
+              "text": "account",
+              "text_1": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        },
+        "InstanceUrl": {
+          "runAfter": {
+            "環境の_URL_を取得する": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@body('環境の_URL_を取得する')?['url']"
+        },
+        "RecordUrl": {
+          "runAfter": {
+            "環境の_URL_を取得する": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@body('環境の_URL_を取得する')?['recordurl']"
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}
